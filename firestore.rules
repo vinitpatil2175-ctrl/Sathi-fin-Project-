@@ -1,0 +1,175 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isOwner(userId) && request.auth.token.email_verified == true;
+    }
+
+    function isValidLanguage(lang) {
+      return lang in ['en', 'hi', 'mr', 'ta', 'te', 'bn', 'kn', 'hinglish'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'language', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'language',
+          'trustedContactName', 'trustedContactPhone',
+          'occupation', 'incomeBracket', 'stateName',
+          'landholdingStatus', 'hasGirlChildUnder10',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isValidLanguage(data.language)
+        && (!('trustedContactName' in data) || (data.trustedContactName is string && data.trustedContactName.size() <= 80))
+        && (!('trustedContactPhone' in data) || (data.trustedContactPhone is string && data.trustedContactPhone.size() <= 20))
+        && (!('occupation' in data) || data.occupation in ['farmer', 'vendor', 'microbusiness', 'shg', 'salaried', 'dailywage', 'student'])
+        && (!('incomeBracket' in data) || data.incomeBracket in ['under_1l', '1l_to_2_5l', '2_5l_to_5l', 'above_5l'])
+        && (!('stateName' in data) || (data.stateName is string && data.stateName.size() <= 60))
+        && (!('landholdingStatus' in data) || data.landholdingStatus in ['small_land', 'marginal_land', 'landless', 'shop_stall', 'none'])
+        && (!('hasGirlChildUnder10' in data) || data.hasGirlChildUnder10 is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLedgerEntry(data, userId) {
+      return data.keys().hasAll(['ownerId', 'date', 'type', 'category', 'amount', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'date', 'type', 'category', 'amount', 'counterparty', 'note', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
+        && data.type in ['income', 'expense', 'savings', 'debt']
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.amount is number && data.amount > 0 && data.amount <= 100000000
+        && (!('counterparty' in data) || (data.counterparty is string && data.counterparty.size() <= 100))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 240))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidScanSummary(data, userId) {
+      return data.keys().hasAll(['ownerId', 'module', 'title', 'verdict', 'summary', 'createdAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'module', 'title', 'verdict', 'summary',
+          'sourceCitation', 'principal', 'effectiveApr', 'emiMonthly', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.module in ['loan', 'scam']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.verdict in ['green', 'yellow', 'red']
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500
+        && (!('sourceCitation' in data) || (data.sourceCitation is string && data.sourceCitation.size() <= 200))
+        && (!('principal' in data) || (data.principal is number && data.principal >= 0 && data.principal <= 1000000000))
+        && (!('effectiveApr' in data) || (data.effectiveApr is number && data.effectiveApr >= 0 && data.effectiveApr <= 5000))
+        && (!('emiMonthly' in data) || (data.emiMonthly is number && data.emiMonthly >= 0 && data.emiMonthly <= 100000000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSavedScheme(data, userId) {
+      return data.keys().hasAll(['ownerId', 'schemeCode', 'schemeTitle', 'status', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'schemeCode', 'schemeTitle', 'status', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.schemeCode is string && isValidId(data.schemeCode) && data.schemeCode.size() <= 40
+        && data.schemeTitle is string && data.schemeTitle.size() >= 1 && data.schemeTitle.size() <= 120
+        && data.status in ['eligible', 'check', 'saved']
+        && data.createdAt is timestamp;
+    }
+
+    // Strict per-user private profile isolation
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'language',
+          'trustedContactName', 'trustedContactPhone',
+          'occupation', 'incomeBracket', 'stateName',
+          'landholdingStatus', 'hasGirlChildUnder10',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // Ledger entries subcollection
+      match /ledger/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(entryId)
+          && isVerifiedOwner(userId)
+          && isValidLedgerEntry(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(userId) && isValidId(entryId)
+          && isVerifiedOwner(userId)
+          && isValidLedgerEntry(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'type', 'category', 'amount', 'counterparty', 'note'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(entryId) && isVerifiedOwner(userId);
+      }
+
+      // Anonymized scan summaries subcollection
+      match /scans/{scanId} {
+        allow get: if isValidId(userId) && isValidId(scanId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(scanId)
+          && isVerifiedOwner(userId)
+          && isValidScanSummary(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(scanId) && isVerifiedOwner(userId);
+      }
+
+      // Saved government schemes subcollection
+      match /schemes/{schemeId} {
+        allow get: if isValidId(userId) && isValidId(schemeId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(schemeId)
+          && isVerifiedOwner(userId)
+          && isValidSavedScheme(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(userId) && isValidId(schemeId)
+          && isVerifiedOwner(userId)
+          && isValidSavedScheme(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().schemeCode == existing().schemeCode
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'schemeTitle']);
+        allow delete: if isValidId(userId) && isValidId(schemeId) && isVerifiedOwner(userId);
+      }
+    }
+  }
+}

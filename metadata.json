@@ -1,0 +1,6 @@
+{
+  "name": "V.A.R.U.N. 2.0 (Sathi-Fin)",
+  "description": "Multilingual voice-and-vision financial protection and inclusion copilot for rural and semi-urban Indian citizens, built with client-side PII masking, deterministic financial math, and human escalation.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

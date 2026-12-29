@@ -1,0 +1,219 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private user preferences, language selection, trusted contact, and scheme eligibility profile.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated user UID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name shown in greeting."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "hi", "mr", "ta", "te", "bn", "kn", "hinglish"],
+          "description": "Preferred UI and AI response language code."
+        },
+        "trustedContactName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Trusted family member name for 1-tap escalation."
+        },
+        "trustedContactPhone": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Trusted family member phone number (never sent to Gemini)."
+        },
+        "occupation": {
+          "type": "string",
+          "enum": ["farmer", "vendor", "microbusiness", "shg", "salaried", "dailywage", "student"],
+          "description": "Primary occupation for scheme matching."
+        },
+        "incomeBracket": {
+          "type": "string",
+          "enum": ["under_1l", "1l_to_2_5l", "2_5l_to_5l", "above_5l"],
+          "description": "Annual household income bracket."
+        },
+        "stateName": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "State or UT of residence."
+        },
+        "landholdingStatus": {
+          "type": "string",
+          "enum": ["small_land", "marginal_land", "landless", "shop_stall", "none"],
+          "description": "Agricultural land or business asset status."
+        },
+        "hasGirlChildUnder10": {
+          "type": "boolean",
+          "description": "Whether household has a girl child under age 10."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["ownerId", "displayName", "language", "createdAt", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "Ledger Entry",
+      "description": "Zero-typing SHG or family voice ledger transaction record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "description": "ISO date YYYY-MM-DD."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["income", "expense", "savings", "debt"]
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "amount": {
+          "type": "number",
+          "description": "Positive amount in INR."
+        },
+        "counterparty": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "date", "type", "category", "amount", "createdAt"]
+    },
+    "ScanSummary": {
+      "title": "Anonymized Scan Summary",
+      "description": "Anonymized summary of a scanned loan offer or scam alert. Never stores raw ID images or Aadhaar numbers.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "module": {
+          "type": "string",
+          "enum": ["loan", "scam"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "verdict": {
+          "type": "string",
+          "enum": ["green", "yellow", "red"]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "sourceCitation": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "principal": {
+          "type": "number"
+        },
+        "effectiveApr": {
+          "type": "number"
+        },
+        "emiMonthly": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "module", "title", "verdict", "summary", "createdAt"]
+    },
+    "SavedScheme": {
+      "title": "Saved Government Scheme",
+      "description": "Saved government scheme bookmark and CSC readiness state.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schemeCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schemeTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["eligible", "check", "saved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "schemeCode", "schemeTitle", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private user profile and preferences scoped strictly to the owning authenticated user."
+    },
+    "/users/{userId}/ledger/{entryId}": {
+      "schema": { "$ref": "LedgerEntry" },
+      "description": "User's SHG and family voice ledger transactions."
+    },
+    "/users/{userId}/scans/{scanId}": {
+      "schema": { "$ref": "ScanSummary" },
+      "description": "Anonymized loan and scam analysis summaries without raw documents or IDs."
+    },
+    "/users/{userId}/schemes/{schemeId}": {
+      "schema": { "$ref": "SavedScheme" },
+      "description": "Government scheme bookmarks and deterministic match status."
+    }
+  }
+}
